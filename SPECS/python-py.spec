@@ -19,7 +19,7 @@
 
 Name:           python-%{srcname}
 Version:        1.5.3
-Release:        5%{?dist}
+Release:        6%{?dist}
 Summary:        Library with cross-python path, ini-parsing, io, code, log facilities
 License:        MIT and Public Domain
 #               main package: MIT, except: doc/style.css: Public Domain
@@ -194,6 +194,10 @@ popd
 
 
 %changelog
+* Wed Apr 03 2019 Tomas Orsava <torsava@redhat.com> - 1.5.3-6
+- Bumping due to problems with modular RPM upgrade path (#1695587)
+- Related: rhbz#1693974
+
 * Fri Jul 13 2018 Lumír Balhar <lbalhar@redhat.com> - 1.5.3-5
 - Python 3 subpackage enabled
 
