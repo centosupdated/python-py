@@ -1,36 +1,15 @@
-# we have a circular (build) dependency with the (new) pytest package
-# when generating the docs or running the testsuite
-%bcond_without docs
-# the testsuite is curremtly not compatible with pytest 3, see
-# https://github.com/pytest-dev/py/issues/104
-%if 0%{?fedora} >= 26 || 0%{?rhel} > 7
-%bcond_with tests
-%else
-%bcond_without tests
-%endif
-
-%bcond_with python2
-%bcond_without python3
-
-%global pytest_version_lb 2.9.0
-%global pytest_version_ub 2.10
-
 %global srcname py
 
 Name:           python-%{srcname}
-Version:        1.5.3
-Release:        4%{?dist}
+Version:        1.11.0
+Release:        14%{?dist}
 Summary:        Library with cross-python path, ini-parsing, io, code, log facilities
-License:        MIT and Public Domain
+# Automatically converted from old format: MIT and Public Domain - review is highly recommended.
+License:        LicenseRef-Callaway-MIT AND LicenseRef-Callaway-Public-Domain
 #               main package: MIT, except: doc/style.css: Public Domain
-URL:            http://pylib.readthedocs.io/en/stable/
-Source:         https://files.pythonhosted.org/packages/source/p/%{srcname}/%{srcname}-%{version}.tar.gz
+URL:            http://py.readthedocs.io/
+Source:         %{pypi_source}
 BuildArch:      noarch
-
-%if %{with tests}
-# needed by the testsuite
-BuildRequires:  subversion
-%endif # with tests
 
 %description
 The py lib is a Python development support library featuring the
@@ -43,51 +22,15 @@ following tools and modules:
   * py.path: uniform local and svn path objects
 
 
-%if %{with python2}
-%package -n python2-%{srcname}
-Summary:        Library with cross-python path, ini-parsing, io, code, log facilities
-BuildRequires:  python2-devel
-BuildRequires:  python2-setuptools
-%if %{with tests}
-BuildRequires:  python2-pytest >= %{pytest_version_lb}, python2-pytest < %{pytest_version_ub}
-%endif # with tests
-Requires:       python2-setuptools
-%{?python_provide:%python_provide python2-%{srcname}}
-Provides:       bundled(python2-apipkg) = 1.4
-Provides:       bundled(python2-iniconfig) = 1.0.0
-
-%description -n python2-%{srcname}
-The py lib is a Python development support library featuring the
-following tools and modules:
-
-  * py.path: uniform local and svn path objects
-  * py.apipkg: explicit API control and lazy-importing
-  * py.iniconfig: easy parsing of .ini files
-  * py.code: dynamic code generation and introspection
-  * py.path: uniform local and svn path objects
-
-%endif # with python2
-
-
-%if %{with python3}
 %package -n python3-%{srcname}
 Summary:        Library with cross-python path, ini-parsing, io, code, log facilities
 BuildRequires:  python3-devel
 BuildRequires:  python3-setuptools
-%if %{with docs}
-BuildRequires:  %{_bindir}/sphinx-build-3
-%endif # with_docs
-%if %{with tests}
-BuildRequires:  python3-pytest >= %{pytest_version_lb}, python3-pytest < %{pytest_version_ub}
-%endif # with tests
-%if 0%{?rhel} && 0%{?rhel} >= 8
-Requires:       platform-python-setuptools
-%else
+BuildRequires:  python3-setuptools_scm
 Requires:       python3-setuptools
-%endif
 %{?python_provide:%python_provide python3-%{srcname}}
-Provides:       bundled(python3-apipkg) = 1.4
-Provides:       bundled(python3-iniconfig) = 1.0.0
+Provides:       bundled(python3-apipkg) = 2.0
+Provides:       bundled(python3-iniconfig) = 1.1.1
 Obsoletes:      platform-python-%{srcname} < %{version}-%{release}
 
 %description -n python3-%{srcname}
@@ -100,118 +43,163 @@ following tools and modules:
   * py.code: dynamic code generation and introspection
   * py.path: uniform local and svn path objects
 
-%endif # with python3
-
 
 %prep
-%setup -qc -n %{srcname}-%{version}
+%autosetup -n %{srcname}-%{version}
 
 # remove shebangs and fix permissions
-find %{srcname}-%{version} \
+find . \
    -type f -a \( -name '*.py' -o -name 'py.*' \) \
    -exec sed -i '1{/^#!/d}' {} \; \
    -exec chmod u=rw,go=r {} \;
 
-mv %{srcname}-%{version} python2
-cp -a python2 python3
-
 
 %build
-%if %{with python2}
-export RHEL_ALLOW_PYTHON2_FOR_BUILD=1
-pushd python2
-%py2_build
-popd
-%endif # with python2
-
-%if %{with python3}
-pushd python3
 %py3_build
-%if %{with docs}
-make -C doc html PYTHONPATH=$(pwd) SPHINXBUILD=sphinx-build-3
-%endif # with docs
-popd
-%endif # with python3
 
 
 %install
-%if %{with python2}
-export RHEL_ALLOW_PYTHON2_FOR_BUILD=1
-pushd python2
-%py2_install
-# remove hidden file
-rm -rf doc/_build/html/.buildinfo
-popd
-%endif # with python2
-
-%if %{with python3}
-pushd python3
 %py3_install
-# remove hidden file
-rm -rf doc/_build/html/.buildinfo
-popd
-%endif # with python3
+
+# Remove bundled dist/egg-info directories, they shouldn't be shipped for
+# bundled modules and in some cases they could confuse automatic generators
+# that read the dist/egg-info data.
+rm -rf %{buildroot}%{python3_sitelib}/py/_vendored_packages/*.{dist,egg}-info
 
 
 %check
-%if %{with tests}
-# disable failing Subversion checks for now
+%py3_check_import %{srcname}
 
-%if %{with python2}
-export RHEL_ALLOW_PYTHON2_FOR_BUILD=1
-pushd python2
-PYTHONPATH=%{buildroot}%{python2_sitelib} \
-LC_ALL="en_US.UTF-8" \
-py.test-%{python2_version} -r s -k"-TestWCSvnCommandPath" testing
-popd
-%endif # with python2
-
-%if %{with python3}
-pushd python3
-PYTHONPATH=%{buildroot}%{python3_sitelib} \
-LC_ALL="en_US.UTF-8" \
-py.test-%{python3_version} -r s -k"-TestWCSvnCommandPath" testing
-popd
-%endif # with python3
-
-%endif # with tests
-
-
-%if %{with python2}
-%files -n python2-%{srcname}
-%doc python2/CHANGELOG
-%doc python2/README.rst
-%license python2/LICENSE
-%{python2_sitelib}/py-*.egg-info/
-%{python2_sitelib}/py/
-%endif # with python2
-
-
-%if %{with python3}
 %files -n python3-%{srcname}
-%doc python3/CHANGELOG
-%doc python3/README.rst
-%license python3/LICENSE
-%if %{with docs}
-%doc python3/doc/_build/html
-%endif # with_docs
+%doc CHANGELOG.rst
+%doc README.rst
+%license LICENSE
 %{python3_sitelib}/py-*.egg-info/
 %{python3_sitelib}/py/
-%endif # with python3
 
 
 %changelog
-* Fri Nov 16 2018 Lumír Balhar <lbalhar@redhat.com> - 1.5.3-4
-- Require platform-python-setuptools instead of python3-setuptools
-- Resolves: rhbz#1650542
+* Sat Jan 18 2025 Fedora Release Engineering <releng@fedoraproject.org> - 1.11.0-14
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_42_Mass_Rebuild
 
-* Fri Jul 13 2018 Petr Viktorin <pviktori@redhat.com> - 1.5.3-3
-- Disable the Python 2 subpackage
-  https://bugzilla.redhat.com/show_bug.cgi?id=1590433
+* Wed Sep 04 2024 Miroslav Suchý <msuchy@redhat.com> - 1.11.0-13
+- convert license to SPDX
 
-* Thu Jun 21 2018 Lumír Balhar <lbalhar@redhat.com> - 1.5.3-2
-- Allow build with Python 2
-- Remove documentation of Python 2 subpackage
+* Fri Jul 19 2024 Fedora Release Engineering <releng@fedoraproject.org> - 1.11.0-12
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_41_Mass_Rebuild
+
+* Fri Jun 07 2024 Python Maint <python-maint@redhat.com> - 1.11.0-11
+- Rebuilt for Python 3.13
+
+* Fri Jan 26 2024 Fedora Release Engineering <releng@fedoraproject.org> - 1.11.0-10
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_40_Mass_Rebuild
+
+* Mon Jan 22 2024 Fedora Release Engineering <releng@fedoraproject.org> - 1.11.0-9
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_40_Mass_Rebuild
+
+* Fri Jul 21 2023 Fedora Release Engineering <releng@fedoraproject.org> - 1.11.0-8
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_39_Mass_Rebuild
+
+* Tue Jun 13 2023 Python Maint <python-maint@redhat.com> - 1.11.0-7
+- Rebuilt for Python 3.12
+
+* Fri Jan 20 2023 Fedora Release Engineering <releng@fedoraproject.org> - 1.11.0-6
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_38_Mass_Rebuild
+
+* Fri Jul 22 2022 Fedora Release Engineering <releng@fedoraproject.org> - 1.11.0-5
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_37_Mass_Rebuild
+
+* Mon Jun 13 2022 Python Maint <python-maint@redhat.com> - 1.11.0-4
+- Rebuilt for Python 3.11
+
+* Tue Feb 15 2022 Karolina Surma <ksurma@redhat.com> - 1.11.0-3
+- Remove documentation from the package
+- Remove testing that requires very old pytest, use %%py3_check_import instead
+
+* Fri Jan 21 2022 Fedora Release Engineering <releng@fedoraproject.org> - 1.11.0-2
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_36_Mass_Rebuild
+
+* Sun Dec  5 2021 Thomas Moschny <thomas.moschny@gmx.de> - 1.11.0-1
+- Update to 1.11.0.
+
+* Fri Jul 23 2021 Fedora Release Engineering <releng@fedoraproject.org> - 1.10.0-5
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_35_Mass_Rebuild
+
+* Thu Jun 03 2021 Python Maint <python-maint@redhat.com> - 1.10.0-4
+- Rebuilt for Python 3.10
+
+* Wed Jun 02 2021 Python Maint <python-maint@redhat.com> - 1.10.0-3
+- Bootstrap for Python 3.10
+
+* Wed Jan 27 2021 Fedora Release Engineering <releng@fedoraproject.org> - 1.10.0-2
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_34_Mass_Rebuild
+
+* Sat Dec 26 2020 Thomas Moschny <thomas.moschny@gmx.de> - 1.10.0-1
+- Update to 1.10.0.
+
+* Wed Jul 29 2020 Fedora Release Engineering <releng@fedoraproject.org> - 1.9.0-2
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_33_Mass_Rebuild
+
+* Sun Jun 28 2020 Thomas Moschny <thomas.moschny@gmx.de> - 1.9.0-1
+- Update to 1.9.0.
+
+* Sat Jun 20 2020 Thomas Moschny <thomas.moschny@gmx.de> - 1.8.2-1
+- Update to 1.8.2.
+
+* Sat May 23 2020 Miro Hrončok <mhroncok@redhat.com> - 1.8.0-10
+- Rebuilt for Python 3.9
+
+* Fri May 22 2020 Miro Hrončok <mhroncok@redhat.com> - 1.8.0-9
+- Bootstrap for Python 3.9
+
+* Thu Jan 30 2020 Fedora Release Engineering <releng@fedoraproject.org> - 1.8.0-8
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_32_Mass_Rebuild
+
+* Sat Nov 23 2019 Miro Hrončok <mhroncok@redhat.com> - 1.8.0-7
+- Subpackage python2-py has been removed
+  See https://fedoraproject.org/wiki/Changes/Mass_Python_2_Package_Removal
+
+* Thu Oct 03 2019 Miro Hrončok <mhroncok@redhat.com> - 1.8.0-6
+- Rebuilt for Python 3.8.0rc1 (#1748018)
+
+* Fri Aug 16 2019 Miro Hrončok <mhroncok@redhat.com> - 1.8.0-5
+- Rebuilt for Python 3.8
+
+* Wed Aug 14 2019 Miro Hrončok <mhroncok@redhat.com> - 1.8.0-4
+- Bootstrap for Python 3.8
+
+* Fri Jul 26 2019 Fedora Release Engineering <releng@fedoraproject.org> - 1.8.0-2
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_31_Mass_Rebuild
+
+* Mon Apr 15 2019 Thomas Moschny <thomas.moschny@gmx.de> - 1.8.0-1
+- Update to 1.8.0.
+- Update spec file.
+
+* Sat Feb 02 2019 Fedora Release Engineering <releng@fedoraproject.org> - 1.7.0-3
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_30_Mass_Rebuild
+
+* Sun Nov 18 2018 Zbigniew Jędrzejewski-Szmek <zbyszek@in.waw.pl> - 1.7.0-2
+- Drop explicit locale setting for python3, use C.UTF-8 for python2
+  See https://fedoraproject.org/wiki/Changes/Remove_glibc-langpacks-all_from_buildroot
+
+* Sun Nov 11 2018 Thomas Moschny <thomas.moschny@gmx.de> - 1.7.0-1
+- Update to 1.7.0.
+
+* Sat Jul 14 2018 Fedora Release Engineering <releng@fedoraproject.org> - 1.5.4-3
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_29_Mass_Rebuild
+
+* Mon Jul 02 2018 Miro Hrončok <mhroncok@redhat.com> - 1.5.4-2
+- Rebuilt for Python 3.7
+
+* Thu Jun 28 2018 Thomas Moschny <thomas.moschny@gmx.de> - 1.5.4-1
+- Update to 1.5.4.
+- Add BR on setuptools_scm.
+
+* Sat Jun 16 2018 Miro Hrončok <mhroncok@redhat.com> - 1.5.3-3
+- Rebuilt for Python 3.7
+
+* Wed Jun 13 2018 Miro Hrončok <mhroncok@redhat.com> - 1.5.3-2
+- Bootstrap for Python 3.7
 
 * Thu Mar 22 2018 Thomas Moschny <thomas.moschny@gmx.de> - 1.5.3-1
 - Update to 1.5.3.
@@ -456,7 +444,7 @@ popd
 * Thu Aug 11 2011 Thomas Moschny <thomas.moschny@gmx.de> - 1.4.4-1
 - Update to 1.4.4.
 - Upstream provides a .zip archive only.
-- pytest and pycmd are separate packages now. 
+- pytest and pycmd are separate packages now.
 - Disable building html docs und the testsuite to break the circular
   build dependency with pytest.
 - Update summary and description.
